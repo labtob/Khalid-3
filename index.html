@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+
+<html lang="ar" dir="rtl">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Khalid Sound</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;background:#090d18;color:white;font-family:Arial;text-align:center;padding:25px 16px}
+
+.container{max-width:480px;margin:auto}
+
+h1{font-size:34px;color:#46d9ff}
+
+.subtitle{color:#9ca9bd}
+
+.panel{background:#151e30;padding:22px;border-radius:20px;margin:18px 0}
+
+button{border:0;border-radius:12px;padding:14px 20px;margin:7px;background:#16b9e8;color:#06111d;font-size:16px;font-weight:bold}
+
+.stop{background:#fa5268;color:white}
+
+input[type=range]{width:100%;accent-color:#16b9e8}
+
+label{display:block;margin:18px 0 8px}
+
+audio{width:100%;margin-top:15px}
+
+.status{color:#46d9ff}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>KHALID SOUND</h1>
+
+<p class="subtitle">Your Sound. Your Control.</p>
+
+<div class="panel">
+
+<h2>🎤 Microphone</h2>
+
+<button onclick="startMic()">تشغيل المايك</button>
+
+<button class="stop" onclick="stopMic()">إيقاف المايك</button>
+
+<p class="status" id="status">الميكروفون متوقف</p>
+
+</div>
+
+<div class="panel">
+
+<h2>🎵 Audio Player</h2>
+
+<input type="file" id="file" accept="audio/*">
+
+<audio id="audio" controls></audio>
+
+</div>
+
+<div class="panel">
+
+<h2>🎚️ Sound Effects</h2>
+
+<label>Volume</label>
+
+<input type="range" id="volume" min="0" max="2" step="0.01" value="1">
+
+<label>Bass</label>
+
+<input type="range" id="bass" min="-20" max="20" value="0">
+
+<label>Mid</label>
+
+<input type="range" id="mid" min="-20" max="20" value="0">
+
+<label>Treble</label>
+
+<input type="range" id="treble" min="-20" max="20" value="0">
+
+<label>Reverb</label>
+
+<input type="range" id="reverb" min="0" max="1" step="0.01" value="0">
+
+</div>
+
+</div>
+
+<script>
+
+const audio=document.getElementById("audio");
+
+let ctx,micStream,fileSource,filters,dry,wet,output;
+
+function setup(){
+
+if(ctx)return;
+
+ctx=new(window.AudioContext||window.webkitAudioContext)();
+
+dry=ctx.createGain();
+
+wet=ctx.createGain();
+
+output=ctx.createGain();
+
+const bass=ctx.createBiquadFilter();
+
+bass.type="lowshelf";bass.frequency.value=250;
+
+const mid=ctx.createBiquadFilter();
+
+mid.type="peaking";mid.frequency.value=1000;
+
+const treble=ctx.createBiquadFilter();
+
+treble.type="highshelf";treble.frequency.value=4000;
+
+const convolver=ctx.createConvolver();
+
+const buffer=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);
+
+for(let c=0;c<2;c++){
+
+const data=buffer.getChannelData(c);
+
+for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,3);
+
+}
+
+convolver.buffer=buffer;
+
+dry.connect(output);convolver.connect(wet);wet.connect(output);output.connect(ctx.destination);
+
+filters=[bass,mid,treble];
+
+["bass","mid","treble"].forEach((id,i)=>document.getElementById(id).oninput=e=>filters[i].gain.value=e.target.value);
+
+document.getElementById("volume").oninput=e=>output.gain.value=e.target.value;
+
+document.getElementById("reverb").oninput=e=>{wet.gain.value=e.target.value;dry.gain.value=1-e.target.value*.5};
+
+}
+
+function connectSource(node){
+
+node.connect(filters[0]);
+
+filters[0].connect(filters[1]);
+
+filters[1].connect(filters[2]);
+
+filters[2].connect(dry);
+
+filters[2].connect(ctx.createGain());
+
+}
+
+async function startMic(){
+
+try{
+
+setup();await ctx.resume();
+
+micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+
+const mic=ctx.createMediaStreamSource(micStream);
+
+connectSource(mic);
+
+document.getElementById("status").textContent="الميكروفون يعمل";
+
+}catch(e){document.getElementById("status").textContent="تعذر تشغيل المايك";}
+
+}
+
+function stopMic(){
+
+if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}
+
+document.getElementById("status").textContent="الميكروفون متوقف";
+
+}
+
+document.getElementById("file").onchange=async e=>{
+
+const file=e.target.files[0];if(!file)return;
+
+setup();await ctx.resume();
+
+audio.src=URL.createObjectURL(file);
+
+if(!fileSource){fileSource=ctx.createMediaElementSource(audio);connectSource(fileSource);}
+
+audio.play().catch(()=>{});
+
+};
+
+</script>
+
+</body>
+
+</html>
